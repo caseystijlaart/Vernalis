@@ -59,5 +59,24 @@ Vernalis/
 
 ## Start screen prototype
 
-- **Unreal:** compile the `VernalisEditor` target, open the project, then run `Scripts/Unreal/build_menu_level.py` via *Tools > Execute Python Script*. It builds `L_MainMenu` (blockout farm, golden-hour sky, fog) and sets it as the startup map. Press Play: the scene starts grey and colour returns while the menu fades in.
-- **Web look preview:** open `Tools/LookPreview/index.html` in a browser for a lightweight three.js version of the same scene and menu (`?menu=0` hides the menu, `?t=6` freezes a moment).
+Run these in the editor via *Tools > Execute Python Script*, in this order, after compiling the `VernalisEditor` target:
+
+1. `Scripts/Unreal/build_colour_spread.py`: builds the post-process material for the grey-to-colour spread.
+2. `Scripts/Unreal/import_plant_species.py`: creates a data asset per species from `Data/plant_species.json`.
+3. `Scripts/Unreal/build_menu_level.py`: builds `L_MainMenu` and sets it as the startup map.
+
+Press Play: the scene starts grey, colour spreads out from the glasshouse garden and the menu fades in.
+
+### Making it realistic
+
+The level starts as a blockout. To swap in real assets:
+
+1. Add assets from Fab (Megascans and Megaplants are free): a farmhouse or barn, a beech tree, a ground material and plants for the species in `Data/plant_species.json`.
+2. Paste their references into `Scripts/Unreal/vernalis_assets.py` (buildings, trees, ground) and into the `meshes` lists in `Data/plant_species.json` (one per growth stage).
+3. Re-run steps 2 and 3. Empty slots keep the blockout, so you can swap pieces in one at a time.
+
+To keep the build small: only import what you use, keep most textures at 2K, and use Nanite meshes.
+
+### Web look preview
+
+`Tools/LookPreview/index.html` is a rough three.js sketch of the layout and menu. It is not representative of the final visuals.

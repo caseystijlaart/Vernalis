@@ -2,11 +2,11 @@
 
 #include "Vernalis.h"
 #include "UI/SVernalisMainMenu.h"
+#include "World/VernalisSpreadSubsystem.h"
 
 #include "Camera/CameraActor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
-#include "Engine/PostProcessVolume.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -16,7 +16,7 @@
 namespace
 {
 	const FName MenuCameraTag(TEXT("VernalisMenuCamera"));
-	const FName GradeVolumeTag(TEXT("VernalisGrade"));
+	const FName SpreadOriginTag(TEXT("VernalisSpreadOrigin"));
 }
 
 AVernalisMenuPlayerController::AVernalisMenuPlayerController()
@@ -34,15 +34,17 @@ void AVernalisMenuPlayerController::BeginPlay()
 		return;
 	}
 
+	UVernalisSpreadSubsystem* Spread = GetWorld()->GetSubsystem<UVernalisSpreadSubsystem>();
+
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		if (It->ActorHasTag(MenuCameraTag))
 		{
 			MenuCamera = *It;
 		}
-		if (APostProcessVolume* Volume = Cast<APostProcessVolume>(*It); Volume && Volume->ActorHasTag(GradeVolumeTag))
+		if (Spread && It->ActorHasTag(SpreadOriginTag))
 		{
-			GradeVolume = Volume;
+			Spread->SetCenter(It->GetActorLocation());
 		}
 	}
 
@@ -55,7 +57,10 @@ void AVernalisMenuPlayerController::BeginPlay()
 		UE_LOG(LogVernalis, Warning, TEXT("No actor tagged '%s' found; menu uses the default view."), *MenuCameraTag.ToString());
 	}
 
-	ApplySaturation(StartSaturation);
+	if (Spread)
+	{
+		Spread->SetRadius(0.f, true);
+	}
 
 	MenuWidget = SNew(SVernalisMainMenu)
 		.OnBegin(FOnVernalisMenuAction::CreateUObject(this, &AVernalisMenuPlayerController::HandleBegin))
@@ -91,24 +96,20 @@ void AVernalisMenuPlayerController::Tick(const float DeltaSeconds)
 
 	Elapsed += DeltaSeconds;
 
-	// Grey to colour, eased so the change is gentle at both ends.
-	const float Alpha = FMath::Clamp(Elapsed / ColourReturnSeconds, 0.f, 1.f);
-	const float Eased = FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f);
-	ApplySaturation(FMath::Lerp(StartSaturation, 1.f, Eased));
+	// Slow, eased spread through the garden so the front is visible,
+	// then the colour races out to the horizon.
+	if (UVernalisSpreadSubsystem* Spread = GetWorld()->GetSubsystem<UVernalisSpreadSubsystem>())
+	{
+		const float Alpha = FMath::Clamp((Elapsed - 1.f) / ColourReturnSeconds, 0.f, 1.f);
+		const float Eased = FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f);
+		const float Racing = FMath::Max(0.f, Elapsed - 1.f - ColourReturnSeconds) * HorizonSpeed;
+		Spread->SetRadius(Eased * GardenRadius + Racing, true);
+	}
 
 	// Slow drift keeps the scene alive behind the menu.
 	if (AActor* Camera = MenuCamera.Get())
 	{
 		Camera->AddActorWorldOffset(Camera->GetActorRightVector() * CameraDriftSpeed * DeltaSeconds);
-	}
-}
-
-void AVernalisMenuPlayerController::ApplySaturation(const float Saturation) const
-{
-	if (APostProcessVolume* Volume = GradeVolume.Get())
-	{
-		Volume->Settings.bOverride_ColorSaturation = true;
-		Volume->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
 	}
 }
 
