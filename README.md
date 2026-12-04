@@ -63,9 +63,32 @@ Run these in the editor via *Tools > Execute Python Script*, in this order, afte
 
 1. `Scripts/Unreal/build_colour_spread.py`: builds the post-process material for the grey-to-colour spread.
 2. `Scripts/Unreal/import_plant_species.py`: creates a data asset per species from `Data/plant_species.json`.
-3. `Scripts/Unreal/build_menu_level.py`: builds `L_MainMenu` and sets it as the startup map.
+3. `Scripts/Unreal/build_menu_level.py`: builds `L_MainMenu` (start screen, set as the startup map).
+4. `Scripts/Unreal/build_greenhold_level.py`: builds `L_Greenhold`, the first playable level.
 
-Press Play: the scene starts grey, colour spreads out from the glasshouse garden and the menu fades in.
+Press Play in `L_MainMenu`: the scene starts grey, colour spreads out from the glasshouse garden and the menu fades in. **Begin** loads `L_Greenhold`.
+
+### Playing L_Greenhold
+
+| Key | Action |
+| --- | --- |
+| WASD / mouse | Move / look |
+| Shift | Sprint |
+| Space | Jump |
+| E | Wake the dormant plant under the crosshair (records it in the herbarium); press again to tend it to the next growth stage |
+| Tab | Open / close the herbarium |
+
+Only a small circle around the glasshouse has colour at the start. Every plant you wake pushes the grey back further.
+
+### Code map
+
+| Area | Files |
+| --- | --- |
+| Start screen | `UI/SVernalisMainMenu`, `Menu/VernalisMenuGameMode`, `Menu/VernalisMenuPlayerController` |
+| Player | `Player/VernalisCharacter` (input built in code), `Player/VernalisPlayerController`, `Player/VernalisGameMode` |
+| Plants | `Plants/VernalisPlantSpecies` (data asset), `Plants/VernalisPlant` (actor) |
+| Colour spread | `World/VernalisSpreadSubsystem` + `M_PP_ColourSpread` |
+| Herbarium / HUD | `Player/VernalisHerbariumSubsystem`, `UI/SVernalisHUD` |
 
 ### Making it realistic
 
