@@ -56,3 +56,8 @@ Vernalis/
 3. Vertical slice: Act 1 (spring) in final art style
 4. Full content: Acts 2 to 4, all regions
 5. Polish and release
+
+## Start screen prototype
+
+- **Unreal:** compile the `VernalisEditor` target, open the project, then run `Scripts/Unreal/build_menu_level.py` via *Tools > Execute Python Script*. It builds `L_MainMenu` (blockout farm, golden-hour sky, fog) and sets it as the startup map. Press Play: the scene starts grey and colour returns while the menu fades in.
+- **Web look preview:** open `Tools/LookPreview/index.html` in a browser for a lightweight three.js version of the same scene and menu (`?menu=0` hides the menu, `?t=6` freezes a moment).

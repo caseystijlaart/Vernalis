@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vernalis - look and feel preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Lightweight look-and-feel preview of the Vernalis start screen.
+  Mirrors the Unreal blockout (Scripts/Unreal/build_menu_level.py) and the
+  Slate menu (SVernalisMainMenu): golden-hour Danish farm, the world starts
+  grey and colour spreads back out from the garden.
+
+  Open in a browser. URL options:
+    ?menu=0        hide the menu overlay
+    ?t=6           freeze at a moment in seconds
+    ?capture=1     no animation loop; driven by window.renderAt(t)
+-->
+<style>
+  @font-face { font-family: "Cormorant Garamond"; font-weight: 500; font-style: normal;
+    src: url("https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/files/cormorant-garamond-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Cormorant Garamond"; font-weight: 400; font-style: italic;
+    src: url("https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/files/cormorant-garamond-latin-400-italic.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 300; font-style: normal;
+    src: url("https://cdn.jsdelivr.net/npm/@fontsource/inter@5/files/inter-latin-300-normal.woff2") format("woff2"); }
+
+  html, body { margin: 0; height: 100%; background: #0c0e0b; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #menu {
+    position: fixed; inset: 0 auto 0 0; width: 620px;
+    display: flex; flex-direction: column; justify-content: center;
+    padding: 0 48px 0 96px; box-sizing: border-box;
+    background: linear-gradient(90deg, rgba(6,9,6,0.62) 0%, rgba(6,9,6,0.38) 70%, rgba(6,9,6,0) 100%);
+    color: #f5f0e1; opacity: 0;
+  }
+  #menu h1 {
+    font: 500 92px/1 "Cormorant Garamond", Georgia, serif;
+    letter-spacing: 0.24em; margin: 0; text-shadow: 0 2px 24px rgba(0,0,0,0.35);
+  }
+  #menu .rule { width: 72px; height: 2px; background: #8cad61; margin: 22px 0 18px 4px; }
+  #menu .tagline {
+    font: italic 400 23px/1.3 "Cormorant Garamond", Georgia, serif;
+    color: rgba(245,240,225,0.72); margin: 0 0 60px 4px;
+  }
+  #menu button {
+    all: unset; display: block; width: max-content; cursor: pointer;
+    font: 300 23px/1 "Inter", system-ui, sans-serif; letter-spacing: 0.08em;
+    padding: 10px 12px; margin-left: -8px; color: #f5f0e1; border-left: 2px solid transparent;
+  }
+  #menu button.active { background: rgba(140,173,97,0.18); border-left-color: #8cad61; }
+  #menu button:disabled { color: rgba(245,240,225,0.45); cursor: default; }
+  #build {
+    position: fixed; right: 40px; bottom: 32px; opacity: 0;
+    font: 300 12px "Inter", system-ui, sans-serif; letter-spacing: 0.1em; color: rgba(245,240,225,0.55);
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="menu">
+  <h1>VERNALIS</h1>
+  <div class="rule"></div>
+  <p class="tagline">What the frost kept, the spring returns.</p>
+  <button class="active">Begin</button>
+  <button disabled>Continue</button>
+  <button disabled>Settings</button>
+  <button>Quit</button>
+</div>
+<div id="build">PROTOTYPE 0.1</div>
+
+<script type="module">
+import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
+
+const params = new URLSearchParams(location.search);
+const SHOW_MENU = params.get("menu") !== "0";
+const CAPTURE = params.get("capture") === "1";
+const FROZEN_T = params.has("t") ? parseFloat(params.get("t")) : null;
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: CAPTURE });
+renderer.setPixelRatio(CAPTURE ? 1 : Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.68;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FOG_COLOR = new THREE.Color(0.80, 0.70, 0.58);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0075);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 3000);
+const CAM_START = new THREE.Vector3(-27, 2.3, -25);
+const CAM_TARGET = new THREE.Vector3(4, 3.2, 6);
+
+// ------------------------------------------------- sky and golden-hour sun
+const sky = new Sky();
+sky.scale.setScalar(4000);
+scene.add(sky);
+const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 5.5), THREE.MathUtils.degToRad(25));
+const su = sky.material.uniforms;
+su.turbidity.value = 7; su.rayleigh.value = 2.2; su.mieCoefficient.value = 0.006; su.mieDirectionalG.value = 0.86;
+su.sunPosition.value.copy(sun);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+const envSky = new Sky(); envSky.scale.setScalar(4000);
+Object.assign(envSky.material.uniforms, {});
+for (const k of ["turbidity", "rayleigh", "mieCoefficient", "mieDirectionalG"]) envSky.material.uniforms[k].value = su[k].value;
+envSky.material.uniforms.sunPosition.value.copy(sun);
+envScene.add(envSky);
+scene.environment = pmrem.fromScene(envScene).texture;
+scene.environmentIntensity = 0.6;
+
+const sunLight = new THREE.DirectionalLight(new THREE.Color(1.0, 0.80, 0.58), 3.6);
+sunLight.position.copy(sun).multiplyScalar(120);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+const sc = sunLight.shadow.camera;
+sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
+sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.03;
+scene.add(sunLight);
+scene.add(new THREE.HemisphereLight(0xc8d4de, 0x5a6638, 1.1));
+
+// --------------------------------------------- grey-to-green colour spread
+// Every material gets the same patch: inside the spread radius the world has
+// full colour, outside it is nearly grey. The radius grows over time.
+const spread = {
+  uSpreadCenter: { value: new THREE.Vector2(-9, 7) },   // the glasshouse garden
+  uSpreadRadius: { value: 0 },
+  uSpreadSoft: { value: 28 },
+  uTime: { value: 0 },
+};
+
+function colourSpread(material, { wind = false } = {}) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, spread);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        uniform float uTime;
+        varying vec3 vSpreadWorld;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        ${wind ? `
+        {
+          vec4 root = vec4(0.0, 0.0, 0.0, 1.0);
+          #ifdef USE_INSTANCING
+            root = instanceMatrix * root;
+          #endif
+          float bend = uv.y * uv.y;
+          float gust = sin(uTime * 1.3 + root.x * 0.21 + root.z * 0.17) * 0.6
+                     + sin(uTime * 2.7 + root.x * 0.9) * 0.25;
+          transformed.x += gust * 0.16 * bend;
+          transformed.z += gust * 0.07 * bend;
+        }` : ""}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+        {
+          vec4 sp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            sp = instanceMatrix * sp;
+          #endif
+          vSpreadWorld = (modelMatrix * sp).xyz;
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        uniform vec2 uSpreadCenter;
+        uniform float uSpreadRadius;
+        uniform float uSpreadSoft;
+        varying vec3 vSpreadWorld;`)
+      .replace("#include <tonemapping_fragment>", `
+        {
+          float d = distance(vSpreadWorld.xz, uSpreadCenter);
+          float alive = 1.0 - smoothstep(uSpreadRadius - uSpreadSoft, uSpreadRadius, d);
+          float front = smoothstep(uSpreadSoft, 0.0, abs(d - uSpreadRadius + uSpreadSoft * 0.35)) * step(0.5, uSpreadRadius);
+          vec3 c = gl_FragColor.rgb;
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          vec3 grey = vec3(l) * vec3(0.96, 0.98, 1.02);
+          c = mix(grey, c, mix(0.07, 1.0, alive));
+          c += vec3(0.20, 0.17, 0.06) * front * 0.18 * l;
+          gl_FragColor.rgb = c;
+        }
+        #include <tonemapping_fragment>`);
+  };
+  return material;
+}
+
+const mat = (color, opts = {}) => colourSpread(new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...opts }));
+
+// ---------------------------------------------------------------- terrain
+function heightAt(x, z) {
+  const hills = 7.5 * Math.sin(x * 0.0042 + 0.6) * Math.cos(z * 0.0051 - 0.3)
+              + 3.2 * Math.sin(x * 0.012 + z * 0.007 + 1.4)
+              + 1.1 * Math.sin(x * 0.041 - z * 0.033);
+  const r = Math.hypot(x - 2, z - 3);
+  const flat = THREE.MathUtils.smoothstep(r, 28, 90);   // flatten the farmyard
+  return hills * flat - 0.6 * (1 - flat);
+}
+
+{
+  const size = 1600, seg = 220;
+  const g = new THREE.PlaneGeometry(size, size, seg, seg);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const base = new THREE.Color(0.24, 0.36, 0.09), dry = new THREE.Color(0.42, 0.40, 0.17), tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, heightAt(x, z));
+    const n = 0.5 + 0.5 * Math.sin(x * 0.07 + Math.sin(z * 0.05) * 2.0) * Math.cos(z * 0.06);
+    tmp.copy(base).lerp(dry, n * 0.45);
+    colors.set([tmp.r, tmp.g, tmp.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  const ground = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true, roughness: 1 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+// gravel yard and path
+{
+  const yard = new THREE.Mesh(new THREE.CircleGeometry(11, 40), mat(0x8c8270, { roughness: 1 }));
+  yard.rotation.x = -Math.PI / 2; yard.position.set(3, -0.55, 1); yard.receiveShadow = true;
+  scene.add(yard);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), mat(0x857a66, { roughness: 1 }));
+  path.rotation.x = -Math.PI / 2; path.rotation.z = 0.75; path.position.set(-18, -0.5, -18); path.receiveShadow = true;
+  scene.add(path);
+}
+
+// ---------------------------------------------------------------- grass
+{
+  const blade = new THREE.BufferGeometry();
+  // tapered blade, 2 segments, uv.y = height fraction (drives wind bend)
+  blade.setAttribute("position", new THREE.Float32BufferAttribute([
+    -0.035, 0, 0,  0.035, 0, 0,  -0.025, 0.45, 0.01,  0.025, 0.45, 0.01,  0, 0.95, 0.04 ], 3));
+  blade.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 0.47, 1, 0.47, 0.5, 1], 2));
+  blade.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  blade.computeVertexNormals();
+
+  const COUNT = 90000;
+  const grassMat = colourSpread(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), { wind: true });
+  const grass = new THREE.InstancedMesh(blade, grassMat, COUNT);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const c = new THREE.Color();
+  let rnd = 1234567;
+  const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+  let placed = 0;
+  while (placed < COUNT) {
+    // denser near the camera, spread across the field in front of the farm
+    const x = -75 + rand() * 115, z = -65 + rand() * 110;
+    if (Math.hypot(x - 3, z - 1) < 11.5) continue;             // gravel yard
+    if (x > -8 && x < 8 && z > -2.6 && z < 2.6) continue;      // house footprint
+    const near = Math.hypot(x - CAM_START.x, z - CAM_START.z);
+    if (rand() > THREE.MathUtils.clamp(1.4 - near / 70, 0.15, 1)) continue;
+    const h = 0.35 + rand() * 0.5;
+    p.set(x, heightAt(x, z) - 0.05, z);
+    q.setFromEuler(new THREE.Euler((rand() - 0.5) * 0.35, rand() * Math.PI, (rand() - 0.5) * 0.35));
+    s.set(0.7 + rand() * 0.4, h, 1);
+    grass.setMatrixAt(placed, m.compose(p, q, s));
+    c.setHSL(0.22 + rand() * 0.06, 0.55 + rand() * 0.2, 0.24 + rand() * 0.12);
+    if (rand() < 0.12) c.setHSL(0.13, 0.4, 0.38);                // dry straw blades
+    grass.setColorAt(placed, c);
+    placed++;
+  }
+  grass.receiveShadow = true;
+  scene.add(grass);
+}
+
+// ---------------------------------------------------------------- buildings
+const castAll = (o) => o.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+
+function gableRoof(length, width, height, overhang, material) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width / 2 - overhang, 0); shape.lineTo(width / 2 + overhang, 0); shape.lineTo(0, height); shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false });
+  g.translate(0, 0, -length / 2);
+  return new THREE.Mesh(g, material);
+}
+
+// Farmhouse: long, low, white lime walls, black timber framing, thick thatch.
+{
+  const house = new THREE.Group();
+  const L = 14, W = 4.2, H = 2.6;
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), mat(0xe9e4d6));
+  walls.position.y = H / 2; house.add(walls);
+  const thatch = gableRoof(L + 0.8, W, 2.4, 0.55, mat(0x7a6440, { roughness: 1 }));
+  thatch.position.y = H - 0.15; thatch.scale.y = 1; house.add(thatch);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, L + 0.9), mat(0x3b3226));
+  ridge.position.y = H + 2.2; house.add(ridge);
+  const timber = mat(0x141210, { roughness: 0.8 });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= 11; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, H, 0.13), timber);
+      post.position.set(side * (W / 2 + 0.03), H / 2, -L / 2 + i * (L / 11)); house.add(post);
+    }
+    for (const y of [0.12, H - 0.08, 1.05]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, L), timber);
+      beam.position.set(side * (W / 2 + 0.03), y, 0); house.add(beam);
+    }
+    // windows: dark glass with white frames
+    for (let i = 0; i < 5; i++) {
+      if (side === 1 && i === 2) continue;
+      const z = -L / 2 + 1.9 + i * 2.55;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.85), mat(0xf4f2ea));
+      frame.position.set(side * (W / 2 + 0.05), 1.55, z); house.add(frame);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.8, 0.7), mat(0x1d2730, { roughness: 0.15, metalness: 0.2 }));
+      glass.position.set(side * (W / 2 + 0.06), 1.55, z); house.add(glass);
+    }
+  }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 1.0), mat(0x2f4a33));
+  door.position.set((W / 2 + 0.05), 0.95, -L / 2 + 1.9 + 2 * 2.55); house.add(door);
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 0.6), mat(0xe9e4d6));
+  chimney.position.set(0, H + 2.3, 2.2); house.add(chimney);
+  house.rotation.y = Math.PI / 2;     // long side along X, facing the camera
+  house.position.set(0, -0.5, 0);
+  castAll(house); scene.add(house);
+}
+
+// Barn: Falu-red wing at a right angle, start of a four-winged farm.
+{
+  const barn = new THREE.Group();
+  const L = 10, W = 4.4, H = 2.5;
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), mat(0x7e1e14));
+  walls.position.y = H / 2; barn.add(walls);
+  const roof = gableRoof(L + 0.6, W, 1.9, 0.35, mat(0x3a3a38, { roughness: 0.7 }));
+  roof.position.y = H; barn.add(roof);
+  const doors = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 2.6), mat(0x5c150e));
+  doors.position.set(-(W / 2 + 0.05), 1.05, 0); barn.add(doors);
+  barn.position.set(9.5, -0.5, 7);
+  castAll(barn); scene.add(barn);
+}
+
+// Greenhold glasshouse: white frame, pale glass.
+{
+  const gh = new THREE.Group();
+  const L = 8, W = 3.6, H = 2.2;
+  const frameMat = mat(0xf1efe8, { roughness: 0.6 });
+  const glassMat = colourSpread(new THREE.MeshStandardMaterial({ color: 0xe4efe9, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.42 }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), glassMat); body.position.y = H / 2; gh.add(body);
+  const roof = gableRoof(L, W, 1.3, 0.0, glassMat); roof.position.y = H; gh.add(roof);
+  for (let i = 0; i <= 8; i++) {
+    for (const side of [-1, 1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, H, 0.06), frameMat);
+      bar.position.set(side * W / 2, H / 2, -L / 2 + i * L / 8); gh.add(bar);
+    }
+  }
+  for (const y of [0.04, H]) for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, L), frameMat);
+    rail.position.set(side * W / 2, y, 0); gh.add(rail);
+  }
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L), frameMat); ridge.position.y = H + 1.3; gh.add(ridge);
+  // a few plant beds inside, the first green
+  for (let i = 0; i < 4; i++) {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 1.4), mat(0x4a3a2a));
+    bed.position.set(0, 0.25, -2.7 + i * 1.8); gh.add(bed);
+    const plants = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), mat(0x4f7a2a));
+    plants.scale.set(1.1, 0.7, 1.4); plants.position.set(0, 0.75, -2.7 + i * 1.8); gh.add(plants);
+  }
+  gh.position.set(-11, -0.5, 8); gh.rotation.y = 0.25;
+  castAll(gh);
+  body.castShadow = false; roof.castShadow = false;
+  scene.add(gh);
+}
+
+// ---------------------------------------------------------------- beech trees
+function beech(x, z, s = 1) {
+  const t = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.38 * s, 5 * s, 8), mat(0x4a4038));
+  trunk.position.y = 2.5 * s; t.add(trunk);
+  const leaf = mat(0x4b7a24);
+  let r = (x * 73 + z * 19) | 0;
+  const rand = () => ((r = (r * 48271 + 11) % 2147483647) / 2147483647);
+  for (let i = 0; i < 22; i++) {
+    const blob = new THREE.Mesh(new THREE.IcosahedronGeometry((0.9 + rand() * 0.9) * s, 1), leaf);
+    const a = rand() * Math.PI * 2, d = rand() * 2.1 * s;
+    blob.position.set(Math.cos(a) * d, (5.6 + rand() * 2.4 - d * 0.35) * s, Math.sin(a) * d);
+    blob.scale.y = 0.85; t.add(blob);
+  }
+  t.position.set(x, heightAt(x, z) - 0.2, z);
+  castAll(t); scene.add(t);
+}
+[[-14, 15], [-19, 4], [17, -6], [22, 8], [-6, 20], [6, 22], [26, 20]].forEach(([x, z]) => beech(x, z, 1.15));
+
+// distant tree lines along the hedgerows (instanced, cheap)
+{
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const lines = [[-120, 160, 140, 120], [80, 60, 260, 140], [-260, 40, -90, 260], [160, -40, 300, -160]];
+  const N = 1200;
+  const inst = new THREE.InstancedMesh(g, mat(0x3a5a1c), N);
+  const m = new THREE.Matrix4();
+  let k = 0, r = 99;
+  const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  for (const [x0, z0, x1, z1] of lines) {
+    for (let i = 0; i < N / lines.length; i++) {
+      const t = rand(), x = x0 + (x1 - x0) * t + (rand() - 0.5) * 8, z = z0 + (z1 - z0) * t + (rand() - 0.5) * 8;
+      const s = 1.8 + rand() * 1.6;
+      m.compose(new THREE.Vector3(x, heightAt(x, z) + s * 0.9, z), new THREE.Quaternion(), new THREE.Vector3(s, s * 1.15, s));
+      inst.setMatrixAt(k++, m);
+    }
+  }
+  scene.add(inst);
+}
+
+// ---------------------------------------------------------------- timeline
+const menuEl = document.getElementById("menu");
+const buildEl = document.getElementById("build");
+if (!SHOW_MENU) { menuEl.style.display = "none"; buildEl.style.display = "none"; }
+
+const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const right = new THREE.Vector3();
+
+function renderAt(t) {
+  spread.uTime.value = t;
+  // slow start so the spreading front is visible, then it races out to the horizon
+  spread.uSpreadRadius.value = ease(clamp01((t - 1.0) / 8.5)) * 75 + Math.max(0, t - 9.5) * 60;
+
+  // slow sideways drift + gentle push-in, like the Unreal menu camera
+  const fwd = CAM_TARGET.clone().sub(CAM_START).normalize();
+  right.crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  camera.position.copy(CAM_START).addScaledVector(right, t * 0.18).addScaledVector(fwd, t * 0.12);
+  camera.lookAt(CAM_TARGET.clone().addScaledVector(right, t * 0.12));
+
+  const ui = clamp01((t - 0.6) / 1.6);
+  menuEl.style.opacity = ui;
+  menuEl.style.transform = `translateX(${(1 - ease(ui)) * -16}px)`;
+  buildEl.style.opacity = ui;
+
+  renderer.render(scene, camera);
+}
+window.renderAt = renderAt;
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+if (CAPTURE) {
+  window.previewReady = document.fonts.ready.then(() => true);
+} else if (FROZEN_T !== null) {
+  document.fonts.ready.then(() => renderAt(FROZEN_T));
+} else {
+  const start = performance.now();
+  renderer.setAnimationLoop(() => renderAt((performance.now() - start) / 1000));
+}
+</script>
+</body>
+</html>
