@@ -124,7 +124,7 @@ def place_plant(species, location, awake, stage=2, yaw=0.0):
     plant.set_editor_property("species", species)
     plant.set_editor_property("dormant", not awake)
     plant.set_editor_property("growth_stage", stage if awake else 0)
-    plant.rerun_construction_scripts()
+    # set_editor_property already notifies the actor, which reruns its construction (mesh + scale).
     plant.set_folder_path("Plants")
     return plant
 
