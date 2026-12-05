@@ -194,7 +194,7 @@ def build_environment():
     fog_component = fog.component
     fog_component.set_editor_property("fog_density", 0.035)
     fog_component.set_editor_property("fog_height_falloff", 0.25)
-    fog_component.set_editor_property("volumetric_fog", True)
+    fog_component.set_editor_property("enable_volumetric_fog", True)
     fog.set_folder_path("Lighting")
 
     # --- Grade volume: UVernalisSpreadSubsystem adds the colour spread ------
