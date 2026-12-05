@@ -14,6 +14,7 @@ namespace
 	const TCHAR* SpreadMaterialPath = TEXT("/Game/Vernalis/Materials/PP/M_PP_ColourSpread.M_PP_ColourSpread");
 	const FName CenterParam(TEXT("SpreadCenter"));
 	const FName RadiusParam(TEXT("SpreadRadius"));
+	const FName SkyLifeParam(TEXT("SkyLife"));
 }
 
 bool UVernalisSpreadSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -98,5 +99,7 @@ void UVernalisSpreadSubsystem::PushParameters()
 	{
 		SpreadMID->SetVectorParameterValue(CenterParam, FLinearColor(Center.X, Center.Y, Center.Z, 0.f));
 		SpreadMID->SetScalarParameterValue(RadiusParam, Radius);
+		const float Progress = WorldRadius > 0.f ? FMath::Clamp(Radius / WorldRadius, 0.f, 1.f) : 1.f;
+		SpreadMID->SetScalarParameterValue(SkyLifeParam, FMath::Lerp(MinSkyLife, 1.f, Progress));
 	}
 }

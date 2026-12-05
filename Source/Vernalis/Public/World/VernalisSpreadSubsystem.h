@@ -12,8 +12,8 @@ class UMaterialInterface;
  * Owns the "colour is the progress bar" effect.
  *
  * A post-process material (M_PP_ColourSpread, built by
- * Scripts/Unreal/build_colour_spread.py) greys out the scene outside a circle
- * around Center. Because it works on the final image, every asset, including
+ * Scripts/Unreal/build_colour_spread.py) makes the scene darker and greyer
+ * outside a circle around Center, warmer inside it, with a golden glow at the edge. Because it works on the final image, every asset, including
  * Megascans and Megaplants, gets the effect without touching its materials.
  *
  * Needs an unbound PostProcessVolume tagged "VernalisGrade" in the level.
@@ -49,6 +49,14 @@ public:
 	/** How fast the living area grows towards its target, cm per second. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vernalis|Spread")
 	float GrowSpeed = 600.f;
+
+	/** Radius (cm) at which the whole world counts as uncovered; drives how alive the sky looks. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vernalis|Spread")
+	float WorldRadius = 60000.f;
+
+	/** Sky brightness/colour when nothing is uncovered yet (0..1). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vernalis|Spread")
+	float MinSkyLife = 0.15f;
 
 private:
 	void PushParameters();
